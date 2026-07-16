@@ -1,0 +1,63 @@
+{
+  "dimensions": 2,
+  "field": {
+    "width": 140,
+    "height": 140
+  },
+  "durationMs": 500,
+  "fps": 30,
+  "loop": false,
+  "emitters": [
+    {
+      "name": "s",
+      "shape": "disc",
+      "position": [
+        70.0,
+        70.0,
+        0.0
+      ],
+      "extent": {
+        "radius": 5.0,
+        "size": [
+          1.0,
+          1.0,
+          0.0
+        ]
+      },
+      "emission": {
+        "mode": "burst",
+        "count": 16,
+        "atMs": 0.0
+      },
+      "lifetimeMs": 350.0,
+      "lifetimeSpread": 150.0,
+      "speed": 100.0,
+      "speedSpread": 60.0,
+      "direction": [
+        0.0,
+        1.0,
+        0.0
+      ],
+      "coneAngle": 360.0,
+      "forces": {
+        "gravity": -80.0,
+        "drag": 1.8,
+        "radial": 30.0
+      },
+      "particle": {
+        "sizeCurve": {
+          "interp": "linear",
+          "from": 1.0,
+          "to": 0.1
+        },
+        "opacityCurve": {
+          "interp": "ease-out",
+          "from": 1.0,
+          "to": 0.0
+        }
+      }
+    }
+  ],
+  "forces": {},
+  "subEmitters": []
+}

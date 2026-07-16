@@ -13,3 +13,20 @@ playwright-report/
 
 # Logs.
 *.log
+
+# Temporary asset generation files
+actions.json
+canvas.png
+draw.config.json
+draw-sheet.config.json
+music.config.json
+particle-2d.config.json
+sfx-synth.config.json
+sfx-sample.config.json
+/tmp/
+
+# Test scripts
+check_load.ts
+test_proof.ts
+capture_proof.ts
+gen_*.sh
