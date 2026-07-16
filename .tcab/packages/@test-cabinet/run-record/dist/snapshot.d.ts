@@ -1,0 +1,381 @@
+import type { ModelOut } from "./backend-api";
+import type { AssetKind, HarnessSlug, MediaKind, RunMetrics, RunRecord, RunState, TestType } from "./index";
+import type { Rating, Review } from "./review";
+/**
+ * The top-level snapshot pointer (`index.json`): where the runs index, per-run
+ * documents, and case documents live under this snapshot's prefix.
+ */
+export type SnapshotIndex = {
+    schemaVersion: number;
+    snapshotId: string;
+    generatedAt: string;
+    runCount: number;
+    runsKey: string;
+    runsPrefix: string;
+    casesPrefix: string;
+    /**
+     * Where this snapshot's model catalog lives (`<prefix>/models.json`).
+     */
+    modelsKey: string;
+};
+/**
+ * The run subject as a summary card carries it (the slug enum, not a string).
+ */
+export type SubjectOut = {
+    testCaseSlug: string;
+    testCaseVersion: string;
+    /**
+     * The test type this run's case belongs to. The UI run-log branches on this
+     * to render the category column.
+     */
+    testType: TestType;
+    variant: string;
+    harnessSlug: HarnessSlug;
+    harnessVersion: string | null;
+    modelId: string;
+};
+/**
+ * A run's outbound links as the snapshot carries them.
+ */
+export type LinksOut = {
+    sourceRepo: string | null;
+    playableBuild: string | null;
+};
+/**
+ * The denormalized summary card for one published run.
+ */
+export type RunSummary = {
+    id: string;
+    publishedAt: string;
+    startedAt: string;
+    finishedAt: string;
+    subject: SubjectOut;
+    caseName: string;
+    metrics: RunMetrics;
+    validationLoaded: boolean;
+    state: RunState;
+    /**
+     * The run's overall rating: the worst rating any reviewer gave any domain.
+     * `None` when the run carries no reviews yet (an unrated console run); the
+     * snapshot only contains reviewed runs, so it is always `Some` there.
+     */
+    rating: Rating | null;
+    /**
+     * How many reviews the run carries. The site averages their scores; the
+     * aggregate sits between the harshest and most generous review.
+     */
+    reviewCount: number;
+    /**
+     * The run's aggregate reviewer score: the mean earned checklist weight across
+     * its reviews. `None` when the run has no reviews (or its case's checklist
+     * weights can't be resolved). Like `case_name`, this is enriched by the
+     * callers that hold the case catalog (the console listing and the snapshot
+     * builder); [`RunSummary::from_stored`] leaves it `None` as it is
+     * catalog-free.
+     */
+    score: RunScoreOut | null;
+    links: LinksOut;
+};
+/**
+ * A run's aggregate reviewer score: mean earned checklist weight across its
+ * reviews, over the shared total available. `None` when the run has no reviews
+ * (or its case's checklist weights can't be resolved). The item weights live
+ * only in the case catalog, so this is computed by callers that hold both the
+ * reviews and the catalog (see [`run_summary_score`]).
+ */
+export type RunScoreOut = {
+    /**
+     * The mean weight earned across the run's reviews.
+     */
+    earned: number;
+    /**
+     * The total weight available — identical across the run's reviews.
+     */
+    total: number;
+    /**
+     * How many reviews the average is taken over.
+     */
+    reviews: number;
+};
+/**
+ * The flat index of run summary cards (`runs.json`), newest first.
+ */
+export type RunsIndex = {
+    schemaVersion: number;
+    runs: Array<RunSummary>;
+};
+/**
+ * A proof media file exposed in a per-run document. `id` matches the proof's
+ * declared id (and its `validation.proofs[].id`); `kind` is image or video;
+ * `key` is the snapshot-relative object key of the media.
+ */
+export type RunProofOut = {
+    id: string;
+    kind: MediaKind;
+    key: string;
+};
+/**
+ * An asset-generation media file exposed in a per-run document. `file` is the
+ * stable served name the result view requests — a single sprite's
+ * `regenerated.png`/`preview.png`/`actions.json` or a sprite sheet's per-frame
+ * `regenerated-<index>.png` (etc.); `key` is its snapshot-relative object key.
+ */
+export type RunAssetOut = {
+    file: string;
+    key: string;
+};
+/**
+ * A per-run document (`runs/<id>.json`): the run record, its reviews and links,
+ * the recorded event stream, and the snapshot-relative keys of its media.
+ */
+export type PerRun = {
+    schemaVersion: number;
+    record: RunRecord;
+    /**
+     * The run's reviews, oldest first. The site averages their scores and takes
+     * the worst rating across them; each entry names its reviewer.
+     */
+    reviews: Array<Review>;
+    links: LinksOut;
+    /**
+     * The run's recorded normalized event stream (a JSON array), omitted when the
+     * run captured none. The site emits this as a per-run static asset its Events
+     * tab fetches; raw harness output is never included.
+     */
+    events?: unknown;
+    /**
+     * The run's uploaded proof-of-implementation media, named by snapshot-relative
+     * key. Empty when the run produced none.
+     */
+    proofMedia: Array<RunProofOut>;
+    /**
+     * An asset-generation run's media (regenerated/preview image + action log),
+     * named by snapshot-relative key. Empty for a non-asset-generation run.
+     */
+    assetMedia: Array<RunAssetOut>;
+};
+/**
+ * How a reference view's source is turned into the seeded/served artifact.
+ */
+export type ReferenceKind = "rendered" | "image" | "video";
+/**
+ * What role a seeded spec file plays, so a reader can tell an instruction the
+ * model reads from an executable starter it edits and runs.
+ *
+ * This is a **presentation** distinction only — every kind is seeded identically
+ * (copied to its `dest`) and the harness treats them the same. It exists so the
+ * Inputs surfaces can tag a starter script (for example the Blender case's
+ * `build.py`, whose `dest` deliberately coincides with `[output].actions`)
+ * distinctly from a prose spec.
+ */
+export type SpecKind = "spec" | "script";
+/**
+ * A declared validation check exposed in case metadata.
+ */
+export type CaseCheckOut = {
+    view: string;
+    name: string;
+    referenceView: string;
+};
+/**
+ * A scoring domain exposed in case metadata.
+ */
+export type CaseDomainOut = {
+    id: string;
+    name: string;
+    description: string;
+};
+/**
+ * A reviewer checklist item exposed in case metadata, carrying its point weight
+ * and optional scoring domain so the site can compute and break down run scores.
+ */
+export type CaseReviewItemOut = {
+    id: string;
+    title: string;
+    text: string;
+    reference: string | null;
+    proof: string | null;
+    sequences: Array<string>;
+    frames: Array<number>;
+    weight: number;
+    domain: string | null;
+    /**
+     * Name-only sub-items this item is graded by, each an independently scored
+     * pass/fail point. Empty for an item graded as a whole.
+     */
+    subItems: Array<CaseSubReviewItemOut>;
+};
+/**
+ * A name-only sub-item of a [`CaseReviewItemOut`] exposed in case metadata: one
+ * independently graded point within the item, carrying only its id and title.
+ */
+export type CaseSubReviewItemOut = {
+    id: string;
+    title: string;
+};
+/**
+ * A reference baseline exposed in case metadata. `variant` is `null` for a
+ * common reference (shown on every variant) or the variant slug for one scoped
+ * to a single variant; `kind` is how it is produced (rendered/image/video); `key`
+ * is the snapshot-relative object key of the media.
+ */
+export type CaseReferenceOut = {
+    variant: string | null;
+    view: string;
+    kind: ReferenceKind;
+    key: string;
+};
+/**
+ * A seeded spec file exposed in case metadata: the run-workspace path it lands at
+ * and its inlined text body. This is the same set the console's Specifications tab
+ * fetches per file — the common specs then the variant's own, in seed order — but
+ * inlined here so the fully static site needs no backend to show them. Only text
+ * specs are carried; a spec whose bytes are missing or not valid UTF-8 is omitted.
+ */
+export type CaseSeededInputOut = {
+    /**
+     * The run-workspace-relative path the spec is seeded to (its `dest`).
+     */
+    path: string;
+    /**
+     * The spec's inlined text body.
+     */
+    text: string;
+    /**
+     * The seeded file's role (`spec`/`script`), so the static gallery's Inputs
+     * tab can tag it. Presentation only.
+     */
+    kind: SpecKind;
+};
+/**
+ * A runtime package a case ships into its runs, exposed in case metadata for the
+ * static gallery's Inputs tab: its npm name and the UI-only description of what it
+ * provides. The description is never seeded into a run — it exists only to
+ * explain, on the site, what a declared package is for.
+ */
+export type CasePackageOut = {
+    /**
+     * The npm package name the case declares in `packages`.
+     */
+    name: string;
+    /**
+     * The UI-only description of what the package provides.
+     */
+    description: string;
+};
+/**
+ * One variant of a case as the gallery shows it.
+ */
+export type CaseVariantOut = {
+    slug: string;
+    name: string;
+    description: string | null;
+    /**
+     * The variant's prompt, rendered as a real run receives it, so the public
+     * gallery's Specifications tab shows the instruction the model was handed.
+     */
+    prompt: string;
+    /**
+     * The variant's own seeded spec files (additive to the common ones), with
+     * their bodies inlined so the static gallery shows the exact specs a run of
+     * this variant is seeded with.
+     */
+    seededInputs: Array<CaseSeededInputOut>;
+    /**
+     * Reviewer checklist items additive to the common ones, with their point
+     * weights, surfaced only when this variant is selected.
+     */
+    reviewItems: Array<CaseReviewItemOut>;
+    /**
+     * Scoring domains additive to the case's common ones, rated only when this
+     * variant is selected. The site rates and scores a run against the common
+     * domains plus its variant's own.
+     */
+    domains: Array<CaseDomainOut>;
+    /**
+     * The absolute URL of this variant's authored **reference implementation** — the
+     * correct, deployed static build (the case-variant analogue of a run's
+     * `playableBuild`), shown on the static gallery's "Reference" tab. `null` when
+     * the variant declares no `reference_implementation`, or has one that has not
+     * been deployed yet. Written out-of-band by `tcab publish-reference` into the
+     * `case_reference_build` table and folded in here at export — never resolved
+     * from the manifest and never seeded into a run.
+     */
+    referenceBuild: string | null;
+};
+/**
+ * A case-metadata document (`cases/<slug>/<version>.json`): the site-facing slice
+ * of one ingested version — its identity, variants (with rendered prompts),
+ * checks, reference baselines, reviewer checklist, and scoring domains.
+ */
+export type CaseMetadata = {
+    schemaVersion: number;
+    slug: string;
+    version: string;
+    name: string;
+    /**
+     * The case's test type, so the static gallery can scope its catalog tabs to
+     * a single type (E2E / asset-generation / Adversarial / Performance) exactly
+     * as the backend-connected consoles do. Without it the site cannot tell a
+     * case's type and treats every case as end-to-end.
+     */
+    testType: TestType;
+    /**
+     * The asset shape an asset-generation case produces, so the gallery can
+     * partition asset cases across its 2D (sprite/paint), 3D (voxel/mesh/skinned),
+     * Particle, and Audio tabs. Defaults to `sprite` for every non-asset case
+     * (harmless — the split is only consulted for asset cases).
+     */
+    assetKind: AssetKind;
+    difficulty: string;
+    tags: Array<string>;
+    summary: string | null;
+    description: string | null;
+    /**
+     * This version's own changelog entry (its `changelog.md` body), inlined.
+     * Always present — a changelog is required on every version. The site collects
+     * every published version's entry into one newest-first changelog on the
+     * case's detail page.
+     */
+    changelog: string;
+    variants: Array<CaseVariantOut>;
+    /**
+     * The seeded spec files shared by every variant, with their bodies inlined so
+     * the static gallery's Inputs tab can show them without a live backend. A
+     * variant's own additive specs ride on [`CaseVariantOut::seeded_inputs`]; the
+     * site concatenates the two (common first) exactly as a run is seeded.
+     */
+    commonSeededInputs: Array<CaseSeededInputOut>;
+    /**
+     * The Test Cabinet runtime packages this case ships into every run, each with
+     * its UI-only description, so the static gallery's Inputs tab can show them.
+     * Empty for a case that declares none.
+     */
+    packages: Array<CasePackageOut>;
+    checks: Array<CaseCheckOut>;
+    /**
+     * Rendered reference baselines, named by snapshot-relative key. The site
+     * resolves these to absolute URLs to show baselines on the References tab.
+     */
+    references: Array<CaseReferenceOut>;
+    /**
+     * Reviewer checklist items shared by every variant, carrying their point
+     * weights so the site can compute run scores. A variant's own items ride on
+     * [`CaseVariantOut::review_items`].
+     */
+    commonReviewItems: Array<CaseReviewItemOut>;
+    /**
+     * The case's scoring domains, rated independently; the overall rating is the
+     * worst across them.
+     */
+    domains: Array<CaseDomainOut>;
+};
+/**
+ * The model catalog file (`models.json`): the composed catalog the public site
+ * renders the Models section from.
+ */
+export type ModelCatalogFile = {
+    schemaVersion: number;
+    models: Array<ModelOut>;
+};
+//# sourceMappingURL=snapshot.d.ts.map

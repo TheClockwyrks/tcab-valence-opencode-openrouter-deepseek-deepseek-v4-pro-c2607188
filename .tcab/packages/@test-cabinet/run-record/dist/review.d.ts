@@ -1,0 +1,75 @@
+/**
+ * A reviewer's subjective quality rating for a finished implementation.
+ *
+ * Assigned by hand while playing the build, ordered best to worst. It is a
+ * per-run signal shown alongside a run, never an aggregate or a ranking across
+ * runs (see `docs/site.md`).
+ */
+export type Rating = "flawless" | "great" | "scuffed" | "broken";
+/**
+ * A reviewer's verdict on one declared checklist item.
+ *
+ * A test case declares the checklist (see [`crate::test_case::ReviewItem`]); the
+ * reviewer records one of these per item while judging the build. Ordered by
+ * neither severity nor preference — it simply states what the reviewer found.
+ */
+export type VerdictStatus = "pass" | "fail";
+/**
+ * A reviewer's recorded verdict on one declared checklist item.
+ */
+export type ReviewVerdict = {
+    /**
+     * The declared item's stable id (see [`crate::test_case::ReviewItem::id`]).
+     */
+    id: string;
+    /**
+     * The reviewer's verdict on the item.
+     */
+    status: VerdictStatus;
+    /**
+     * An optional one-line note recording what the reviewer observed. `None`
+     * when the reviewer left no note.
+     */
+    note?: string;
+};
+/**
+ * A reviewer's quality [`Rating`] for one of a case's scoring domains.
+ */
+export type DomainRating = {
+    /**
+     * The declared domain's stable id (see [`crate::test_case::Domain::id`]).
+     */
+    domain: string;
+    /**
+     * The reviewer's rating for this domain.
+     */
+    rating: Rating;
+};
+/**
+ * One published review on a run: the reviewer's public identity, their per-domain
+ * ratings, the writeup, and their checklist verdicts. This is the canonical
+ * review wire shape (`backend-api/review.schema.json`), referenced by the per-run
+ * snapshot document.
+ */
+export type Review = {
+    /**
+     * The reviewing account's id (stable across their reviews).
+     */
+    reviewerId: string;
+    /**
+     * The reviewer's display name, shown beside their review.
+     */
+    reviewer: string;
+    /**
+     * The reviewer's rating for each scoring domain. This review's overall
+     * rating is the worst across them.
+     */
+    ratings: Array<DomainRating>;
+    writeup: string;
+    checklist: Array<ReviewVerdict>;
+    /**
+     * RFC 3339 of when the review was submitted.
+     */
+    reviewedAt: string;
+};
+//# sourceMappingURL=review.d.ts.map
